@@ -1,0 +1,8 @@
+#!/bin/sh
+# xcode 27's MacOSX.sdk libSystem.tbd lists only arm64e targets; zig 0.15 links plain
+# arm64 and finds no symbols. answer zig's sdk lookup with the CLT 15.5 sdk, pass the rest on.
+if [ "$*" = "--sdk macosx --show-sdk-path" ]; then
+  echo /Library/Developer/CommandLineTools/SDKs/MacOSX15.5.sdk
+  exit 0
+fi
+exec /usr/bin/xcrun "$@"

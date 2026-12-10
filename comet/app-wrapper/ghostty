@@ -1,0 +1,6 @@
+#!/bin/sh
+# Ghostty-Comet's main executable. CLI flags, not XDG_CONFIG_HOME (that leaks into every child:
+# nvim, claude, the shell). --config-default-files=false drops the work ~/.config/ghostty/config.
+exec "$(dirname "$0")/ghostty-bin" \
+  --config-default-files=false \
+  --config-file="$HOME/.config/ghostty-comet/config" "$@"

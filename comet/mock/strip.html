@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ghostty-cool-fork · strip mock</title>
+<style>
+  :root {
+    --mauve: #ca9ee6;
+    --green: #a6d189;
+    --sub: #a5adce;
+    --dim: #737994;
+  }
+  html, body { margin: 0; background: #1e1f2a; }
+  body { width: 1920px; font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; }
+
+  /* the stage is the real window in physical pixels (3840x2160); views scale/clip it */
+  .view { position: relative; overflow: hidden; }
+  .stage {
+    position: absolute; left: 0; top: 0;
+    width: 3840px; height: 2160px;
+    transform-origin: 0 0;
+    background: url(base.png) 0 0 / 3840px 2160px no-repeat;
+  }
+
+  /* seat: a barely-there darkening so the strip sits on the glass instead of floating */
+  .seat {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 190px;
+    background: linear-gradient(to bottom, rgba(35,38,52,0), rgba(35,38,52,.38));
+  }
+
+  .strip {
+    position: absolute; left: 407px; right: 410px; bottom: 34px; height: 92px;
+    display: flex; align-items: center; gap: 92px;
+    font-size: 37px; letter-spacing: .2px;
+  }
+  .tab { position: relative; display: flex; align-items: baseline; gap: 14px; color: var(--sub); opacity: .5; cursor: pointer; transition: opacity .25s, color .25s, text-shadow .25s; }
+  .tab .n { color: var(--dim); font-size: .76em; }
+  .tab.on { color: var(--mauve); opacity: 1; text-shadow: 0 0 12px rgba(202,158,230,.18); }
+  .tab.on .n { color: var(--mauve); opacity: .55; }
+
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--green);
+         box-shadow: 0 0 10px var(--green), 0 0 26px rgba(166,209,137,.7);
+         animation: breathe 2.4s ease-in-out infinite; }
+  .tab.bell { opacity: .85; }
+  @keyframes breathe { 50% { opacity: .45; box-shadow: 0 0 4px var(--green); } }
+
+  /* the comet: a tapered glowing line that springs between tabs */
+  .glow {
+    position: absolute; bottom: 12px; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, rgba(202,158,230,0), var(--mauve) 30% 70%, rgba(202,158,230,0));
+    box-shadow: 0 0 8px rgba(202,158,230,.35);
+    transition: left .55s cubic-bezier(.34,1.56,.64,1), width .55s cubic-bezier(.34,1.56,.64,1);
+  }
+
+  .label { color: #737994; font-size: 15px; padding: 18px 8px 8px; }
+</style>
+
+<div class="label">whole window — Ghostty-Fun, naked, four tabs open (click a tab or press 1–4: the comet springs over)</div>
+<div class="view" id="full" style="width:1920px;height:1080px"></div>
+
+<div class="label">close-up of the bottom left</div>
+<div class="view" id="zoom" style="width:1920px;height:560px"></div>
+
+<template id="tpl">
+  <div class="stage">
+    <div class="seat"></div>
+    <div class="strip">
+      <div class="tab on"><span class="n">1</span><span class="t">conduction</span></div>
+      <div class="tab"><span class="n">2</span><span class="t">cpu-room</span></div>
+      <div class="tab"><span class="n">3</span><span class="t">tower</span></div>
+      <div class="tab"><span class="n">4</span><span class="t">yappin</span></div>
+      <div class="glow"></div>
+    </div>
+  </div>
+</template>
+
+<script>
+  const views = [
+    { el: full, s: 0.5, x: 0, y: 0 },
+    { el: zoom, s: 1.0, x: 300, y: 1600 },
+  ];
+  for (const v of views) {
+    const st = tpl.content.firstElementChild.cloneNode(true);
+    st.style.transform = `scale(${v.s}) translate(${-v.x}px, ${-v.y}px)`;
+    v.el.append(st);
+    v.stage = st;
+  }
+  function place(i) {
+    for (const v of views) {
+      const tabs = [...v.stage.querySelectorAll('.tab')];
+      tabs.forEach((t, k) => { t.classList.toggle('on', k === i); if (k === i) t.classList.remove('bell'); });
+      const t = tabs[i].querySelector('.t');
+      const g = v.stage.querySelector('.glow');
+      g.style.left = (t.offsetLeft - 18) + 'px';
+      g.style.width = (t.offsetWidth + 36) + 'px';
+    }
+  }
+  document.fonts.ready.then(() => place(0));
+  document.addEventListener('click', e => {
+    const t = e.target.closest('.tab'); if (!t) return;
+    place([...t.parentNode.querySelectorAll('.tab')].indexOf(t));
+  });
+  document.addEventListener('keydown', e => { if ('1234'.includes(e.key)) place(+e.key - 1); });
+</script>

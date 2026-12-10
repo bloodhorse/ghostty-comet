@@ -26,3 +26,7 @@ glad.zip
 
 vgcore.*
 
+
+# comet: the zig toolchain and logs, and mock screenshots of private chat
+comet/toolchain/
+comet/mock/*.png
