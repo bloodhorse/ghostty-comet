@@ -820,15 +820,9 @@ extension Ghostty {
                 guard let surface = target.target.surface else { return }
                 guard let surfaceView = self.surfaceView(from: surface) else { return }
                 guard let appState = self.appState(fromView: surfaceView) else { return }
-                guard appState.config.windowDecorations else {
-                    let alert = NSAlert()
-                    alert.messageText = "Tabs are disabled"
-                    alert.informativeText = "Enable window decorations to use tabs"
-                    alert.addButton(withTitle: "OK")
-                    alert.alertStyle = .warning
-                    _ = alert.runModal()
-                    return
-                }
+                // cool-fork: no decorations no longer means no tabs, they go inline
+                // (TerminalController+InlineTabs.swift). appState stays as the guard above.
+                _ = appState
 
                 NotificationCenter.default.post(
                     name: Notification.ghosttyNewTab,
@@ -1104,7 +1098,9 @@ extension Ghostty {
                     guard let surfaceView = self.surfaceView(from: surface) else { return false }
 
                     // See gotoTab for notes on this check.
-                    guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
+                    // cool-fork: inline tabs count too.
+                    let inlineCount = (surfaceView.window?.windowController as? TerminalController)?.inlineTabs.count ?? 0
+                    guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 || inlineCount > 1 else { return false }
 
                     NotificationCenter.default.post(
                         name: .ghosttyMoveTab,
@@ -1136,7 +1132,9 @@ extension Ghostty {
 
                     // Similar to goto_split (see comment there) about our performability,
                     // we should make this more accurate later.
-                    guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
+                    // cool-fork: inline tabs count too.
+                    let inlineCount = (surfaceView.window?.windowController as? TerminalController)?.inlineTabs.count ?? 0
+                    guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 || inlineCount > 1 else { return false }
 
                     NotificationCenter.default.post(
                         name: Notification.ghosttyGotoTab,

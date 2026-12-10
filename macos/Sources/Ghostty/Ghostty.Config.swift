@@ -487,6 +487,47 @@ extension Ghostty {
             )
         }
 
+        // cool-fork: what the inline tab strip needs (see c_get.zig for the zig side).
+
+        private func colorValue(_ key: String) -> Color? {
+            guard let config = self.config else { return nil }
+            var color: ghostty_config_color_s = .init()
+            guard ghostty_config_get(config, &color, key, UInt(key.lengthOfBytes(using: .utf8))) else { return nil }
+            return .init(
+                red: Double(color.r) / 255,
+                green: Double(color.g) / 255,
+                blue: Double(color.b) / 255)
+        }
+
+        var foregroundColor: Color { colorValue("foreground") ?? .white }
+
+        var cursorColor: Color? { colorValue("cursor-color") }
+
+        var fontFamily: String? {
+            guard let config = self.config else { return nil }
+            var v: UnsafePointer<Int8>? = nil
+            let key = "font-family"
+            guard ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8))),
+                  let v else { return nil }
+            return String(cString: v)
+        }
+
+        var fontSize: Float {
+            guard let config = self.config else { return 13 }
+            var v: Float = 13
+            let key = "font-size"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
+        }
+
+        var windowPaddingX: UInt32 {
+            guard let config = self.config else { return 2 }
+            var v: UInt32 = 2
+            let key = "window-padding-x"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
+        }
+
         var backgroundOpacity: Double {
             guard let config = self.config else { return 1 }
             var v: Double = 1

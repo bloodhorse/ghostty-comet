@@ -56,6 +56,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     /// The notification cancellable for focused surface property changes.
     private var surfaceAppearanceCancellables: Set<AnyCancellable> = []
 
+    /// cool-fork: inline tabs (see TerminalController+InlineTabs.swift). Empty while
+    /// there's a single tab.
+    @Published var inlineTabs: [InlineTab] = []
+    @Published var inlineActive: Int = 0
+
     init(_ ghostty: Ghostty.App,
          withBaseConfig base: Ghostty.SurfaceConfiguration? = nil,
          withSurfaceTree tree: SplitTree<Ghostty.SurfaceView>? = nil,
@@ -126,6 +131,12 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             self,
             selector: #selector(onCloseWindow),
             name: .ghosttyCloseWindow,
+            object: nil
+        )
+        center.addObserver(
+            self,
+            selector: #selector(inlineSurfaceDidClose(_:)),
+            name: Ghostty.Notification.ghosttyCloseSurface,
             object: nil
         )
     }
@@ -377,6 +388,12 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard let parent,
               let parentController = parent.windowController as? TerminalController else {
             return newWindow(ghostty, withBaseConfig: baseConfig, withParent: parent)
+        }
+
+        // cool-fork: no titlebar means no native tabs; the tab goes inside this window.
+        if parentController.inlineTabsEnabled {
+            parentController.inlineNewTab(withBaseConfig: baseConfig)
+            return parentController
         }
 
         // If our parent is in non-native fullscreen, then new tabs do not work.
@@ -633,7 +650,8 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         }
 
         // More than 1 window means we have tabs and we're closing a tab
-        if window?.tabGroup?.windows.count ?? 0 > 1 {
+        // (cool-fork: or more than one inline tab).
+        if window?.tabGroup?.windows.count ?? 0 > 1 || inlineTabs.count > 1 {
             closeTab(nil)
             return
         }
@@ -643,6 +661,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     }
 
     func closeTabImmediately(registerRedo: Bool = true) {
+        if inlineCloseActive() { return }
         guard let window = window else { return }
         guard let tabGroup = window.tabGroup,
                 tabGroup.windows.count > 1 else {
@@ -1231,6 +1250,20 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     }
 
     @IBAction func closeTab(_ sender: Any?) {
+        if inlineTabs.count > 1 {
+            guard surfaceTree.contains(where: { $0.needsConfirmQuit }) else {
+                closeTabImmediately()
+                return
+            }
+            confirmClose(
+                messageText: "Close Tab?",
+                informativeText: "The terminal still has a running process. If you close the tab the process will be killed."
+            ) {
+                self.closeTabImmediately()
+            }
+            return
+        }
+
         guard let window = window else { return }
         guard window.tabGroup?.windows.count ?? 0 > 1 else {
             closeWindow(sender)
@@ -1394,6 +1427,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard let action = notification.userInfo?[Notification.Name.GhosttyMoveTabKey] as? Ghostty.Action.MoveTab else { return }
         guard action.amount != 0 else { return }
 
+        if inlineTabs.count > 1 {
+            inlineMove(by: action.amount)
+            return
+        }
+
         // Determine our current selected index
         guard let windowController = window.windowController else { return }
         guard let tabGroup = windowController.window?.tabGroup else { return }
@@ -1457,6 +1495,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard let tabEnumAny = notification.userInfo?[Ghostty.Notification.GotoTabKey] else { return }
         guard let tabEnum = tabEnumAny as? ghostty_action_goto_tab_e else { return }
         let tabIndex: Int32 = tabEnum.rawValue
+
+        if inlineTabs.count > 1 {
+            inlineGoto(tabIndex)
+            return
+        }
 
         guard let windowController = window.windowController else { return }
         guard let tabGroup = windowController.window?.tabGroup else { return }

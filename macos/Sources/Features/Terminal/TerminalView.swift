@@ -103,7 +103,19 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                         }
                         .frame(idealWidth: lastFocusedSurface?.value?.initialSize?.width,
                                idealHeight: lastFocusedSurface?.value?.initialSize?.height)
+
+                    // cool-fork: the inline tab strip, only with two or more tabs.
+                    if let controller = viewModel as? TerminalController,
+                       controller.inlineTabs.count > 1 {
+                        InlineTabStrip(
+                            surfaces: controller.inlineTabSurfaces,
+                            active: controller.inlineActive,
+                            style: InlineTabStyle(ghostty.config),
+                            select: { controller.inlineSelect($0) })
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .animation(.easeOut(duration: 0.2), value: (viewModel as? TerminalController)?.inlineTabs.count ?? 0 > 1)
                 // Ignore safe area to extend up in to the titlebar region if we have the "hidden" titlebar style
                 .ignoresSafeArea(.container, edges: ghostty.config.macosTitlebarStyle == .hidden ? .top : [])
 

@@ -52,6 +52,27 @@ fn getValue(ptr_raw: *anyopaque, value: anytype) bool {
             ptr.* = @floatCast(value);
         },
 
+        // cool-fork: the inline tab strip reads these three from swift.
+        Config.TerminalColor => {
+            const color = switch (value) {
+                .color => |v| v,
+                else => return false,
+            };
+            const ptr: *Color.C = @ptrCast(@alignCast(ptr_raw));
+            ptr.* = color.cval();
+        },
+
+        Config.RepeatableString => {
+            if (value.list.items.len == 0) return false;
+            const ptr: *[*:0]const u8 = @ptrCast(@alignCast(ptr_raw));
+            ptr.* = value.list.items[0].ptr;
+        },
+
+        Config.WindowPadding => {
+            const ptr: *c_uint = @ptrCast(@alignCast(ptr_raw));
+            ptr.* = @intCast(value.top_left);
+        },
+
         else => |T| switch (@typeInfo(T)) {
             .optional => {
                 // If an optional has no value we return false.
