@@ -219,7 +219,8 @@ class AppDelegate: NSObject,
         ghosttyConfigDidChange(config: ghostty.config)
 
         // Start our update checker.
-        updateController.startUpdater()
+        // cool-fork: frozen build, never updates itself. sparkle would replace it with upstream.
+        // updateController.startUpdater()
 
         // Register our service provider. This must happen after everything is initialized.
         NSApp.servicesProvider = ServiceProvider()
