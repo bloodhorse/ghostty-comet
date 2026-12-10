@@ -380,10 +380,10 @@ pub fn add(
     if (step.rootModuleTarget().os.tag.isDarwin()) {
         try @import("apple_sdk").addPaths(b, step);
 
-        const metallib = self.metallib.?;
-        metallib.output.addStepDependencies(&step.step);
+        // cool-fork: no metal toolchain for xcode 27 (apple's asset catalog is dead),
+        // so we embed the shader source and compile it at runtime in initLibrary.
         step.root_module.addAnonymousImport("ghostty_metallib", .{
-            .root_source_file = metallib.output,
+            .root_source_file = b.path("src/renderer/shaders/shaders.metal"),
         });
     }
 

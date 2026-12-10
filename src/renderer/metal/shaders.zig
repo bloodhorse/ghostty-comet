@@ -334,21 +334,19 @@ pub const BgImage = extern struct {
 fn initLibrary(device: objc.Object) !objc.Object {
     const start = try std.time.Instant.now();
 
-    const data = try macos.dispatch.Data.create(
+    // cool-fork: the embedded blob is shader source, not a metallib (see SharedDeps.zig).
+    const source = try macos.foundation.String.createWithBytes(
         @embedFile("ghostty_metallib"),
-        macos.dispatch.queue.getMain(),
-        macos.dispatch.Data.DESTRUCTOR_DEFAULT,
+        .utf8,
+        false,
     );
-    defer data.release();
+    defer source.release();
 
     var err: ?*anyopaque = null;
     const library = device.msgSend(
         objc.Object,
-        objc.sel("newLibraryWithData:error:"),
-        .{
-            data,
-            &err,
-        },
+        objc.sel("newLibraryWithSource:options:error:"),
+        .{ source, @as(?*anyopaque, null), &err },
     );
     try checkError(err);
 

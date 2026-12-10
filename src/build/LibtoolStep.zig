@@ -31,7 +31,9 @@ pub fn create(b: *std.Build, opts: Options) *LibtoolStep {
     const self = b.allocator.create(LibtoolStep) catch @panic("OOM");
 
     const run_step = RunStep.create(b, b.fmt("libtool {s}", .{opts.name}));
-    run_step.addArgs(&.{ "libtool", "-static", "-o" });
+    // cool-fork: `libtool` here resolves to toolchain/bin/libtool (CLT cctools-1024), because
+    // xcode 27's libtool silently drops zig's 4-byte-aligned archive members.
+    run_step.addArgs(&.{ "libtool", "-static", "-no_warning_for_no_symbols", "-o" });
     const output = run_step.addOutputFileArg(opts.out_name);
     for (opts.sources) |source| run_step.addFileArg(source);
 
