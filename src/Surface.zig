@@ -5582,6 +5582,13 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             }, .unlocked);
         },
 
+        .scroll_wheel => |notches| {
+            // One discrete wheel notch per iteration, through the real wheel
+            // path. The binding is negative-up; scrollCallback is positive-up.
+            const yoff: f64 = if (notches < 0) 1 else -1;
+            for (0..@abs(notches)) |_| try self.scrollCallback(0, yoff, .{});
+        },
+
         .jump_to_prompt => |delta| {
             self.queueIo(.{
                 .jump_to_prompt = @intCast(delta),

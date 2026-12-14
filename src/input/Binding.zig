@@ -450,6 +450,21 @@ pub const Action = union(enum) {
     /// lines.
     scroll_page_lines: i16,
 
+    /// Turn the mouse wheel by the specified number of notches, exactly as
+    /// if a real (non-precision) wheel had been turned that many times.
+    ///
+    /// Positive values scroll downwards, and negative values scroll upwards.
+    ///
+    /// Unlike `scroll_page_lines`, this goes through the same path as a real
+    /// wheel: if the running program has mouse reporting enabled, it receives
+    /// wheel events (at the current mouse position); on the alternate screen
+    /// with alternate scroll mode, it receives cursor keys; otherwise the
+    /// scrollback is scrolled. `mouse-scroll-multiplier` applies per notch.
+    ///
+    /// For example, `scroll_wheel:-4` behaves like four notches of the wheel
+    /// turned upwards.
+    scroll_wheel: i16,
+
     /// Adjust the current selection in the given direction or position,
     /// relative to the cursor.
     ///
@@ -1346,6 +1361,7 @@ pub const Action = union(enum) {
             .scroll_page_down,
             .scroll_page_fractional,
             .scroll_page_lines,
+            .scroll_wheel,
             .adjust_selection,
             .jump_to_prompt,
             .write_scrollback_file,
@@ -3352,6 +3368,24 @@ test "parse: action with int" {
         try testing.expect(binding.action == .jump_to_prompt);
         try testing.expectEqual(@as(i16, 10), binding.action.jump_to_prompt);
     }
+}
+
+test "parse: scroll_wheel" {
+    const testing = std.testing;
+
+    {
+        const binding = try parseSingle("cmd+o=scroll_wheel:-4");
+        try testing.expect(binding.action == .scroll_wheel);
+        try testing.expectEqual(@as(i16, -4), binding.action.scroll_wheel);
+    }
+    {
+        const binding = try parseSingle("cmd+a=scroll_wheel:4");
+        try testing.expect(binding.action == .scroll_wheel);
+        try testing.expectEqual(@as(i16, 4), binding.action.scroll_wheel);
+    }
+    try testing.expectError(Error.InvalidFormat, parseSingle("a=scroll_wheel:up"));
+    try testing.expectError(Error.InvalidFormat, parseSingle("a=scroll_wheel:1.5"));
+    try testing.expectError(Error.InvalidFormat, parseSingle("a=scroll_wheel"));
 }
 
 test "parse: action with float" {

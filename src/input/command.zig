@@ -695,6 +695,7 @@ fn actionCommands(action: Action.Key) []const Command {
         .scroll_to_row,
         .scroll_page_fractional,
         .scroll_page_lines,
+        .scroll_wheel,
         .adjust_selection,
         .jump_to_prompt,
         .write_scrollback_file,
