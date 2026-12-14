@@ -32,4 +32,9 @@ find "$dst/Contents/Frameworks" "$dst/Contents/PlugIns" -maxdepth 1 \( -name '*.
 codesign -f -s "$sign" --entitlements "$ent" "$dst/Contents/MacOS/ghostty-bin"
 codesign -f -s "$sign" --identifier "$id" --entitlements "$ent" "$dst"
 trash "$ent"
+# the old bundle sits in the trash with the same id, and Launch Services keeps resolving the id to it, so
+# hyprshit's alt-r (`app com.mitchellh.ghostty.comet`) found nothing it could open
+lsr=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ -d "$HOME/.Trash/Ghostty-Comet.app" ] && $lsr -u "$HOME/.Trash/Ghostty-Comet.app" 2>/dev/null || true
+$lsr -f -R "$dst"
 echo "installed: $dst ($id)"

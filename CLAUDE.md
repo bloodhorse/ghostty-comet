@@ -29,7 +29,13 @@ It includes Fun's whole config (`~/.config/ghostty-fun-home/ghostty/config`), so
 and adds only the tab keys. Desk: hyprshit `alt-r` opens Comet, which lives on the `comet` workspace
 on the Mi Monitor (`hyprshit/config/{keys,rules,workspaces}`).
 
-Rebuild and reinstall: quit Comet, then `comet/build.sh && comet/install.sh`.
+Rebuild and reinstall: quit Comet, then `comet/build.sh && comet/install.sh`. install trashes the old bundle,
+and Launch Services went on resolving the bundle id to the copy in the trash, which killed alt-r; install
+re-registers the new one at the end now. a script that waits for Comet to quit and then installs must not carry
+Comet's path in its own argv: install's `pgrep -f` sees that shell and refuses.
+
+cmd+o/a scroll through `scroll_wheel:N` (`Binding.zig`, `Surface.zig`), the fork's own action: N notches of
+the real wheel, routed by ghostty like a real wheel (reports into an app with the mouse, scrollback otherwise).
 
 ## the tabs
 
