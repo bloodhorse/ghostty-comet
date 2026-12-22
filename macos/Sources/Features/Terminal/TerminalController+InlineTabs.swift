@@ -4,7 +4,8 @@ import GhosttyKit
 
 // cool-fork: inline tabs. With window decorations off macOS refuses native tabs, so a
 // TerminalController keeps its tabs itself: `inlineTabs` holds one surface tree per tab
-// and `surfaceTree` is the mounted one. `inlineTabs` is empty while there's a single tab,
+// and `surfaceTree` is the mounted one (its own entry is kept empty while it's mounted, so a
+// closed surface isn't held alive). `inlineTabs` is empty while there's a single tab,
 // which is also what hides the strip.
 
 extension TerminalController {
@@ -87,6 +88,9 @@ extension TerminalController {
     private func inlineMount(_ i: Int, from old: Ghostty.SurfaceView?) {
         inlineActive = i
         surfaceTree = inlineTabs[i].tree
+        // the mounted tab lives in surfaceTree alone: a copy kept here would hold every surface closed in it
+        // (a split's cmd+w) alive, pty and all, until the next tab switch
+        inlineTabs[i].tree = .init()
         if inlineTabs.count == 1 {
             inlineTabs = []
             inlineActive = 0

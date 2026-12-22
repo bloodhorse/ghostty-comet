@@ -219,6 +219,11 @@ extension Ghostty {
 
         private var markedText: NSMutableAttributedString
         private(set) var focused: Bool = true
+
+        /// A Lightning front's view up over this surface (CometFront.swift): while it's set, the keys and the
+        /// text go to the front, and the pointer is the overlay's.
+        private(set) var cometConnection: CometConnection?
+        private(set) var cometOverlay: CometOverlay?
         private var prevPressureStage: Int = 0
         private var appearanceObserver: NSKeyValueObservation?
 
@@ -390,7 +395,12 @@ extension Ghostty {
             ) { [weak self] event in self?.localEventHandler(event) }
 
             // Setup our surface. This will also initialize all the terminal IO.
-            let surface_cfg = baseConfig ?? SurfaceConfiguration()
+            var surface_cfg = baseConfig ?? SurfaceConfiguration()
+
+            // Where a Lightning front in this surface finds us (CometFront.swift)
+            CometFront.shared.register(self)
+            surface_cfg.environmentVariables["COMET_SURFACE"] = self.id.uuidString
+            surface_cfg.environmentVariables["COMET_SOCKET"] = CometFront.shared.path
             let surface = surface_cfg.withCValue(view: self) { surface_cfg_c in
                 ghostty_surface_new(app, &surface_cfg_c)
             }
@@ -412,6 +422,9 @@ extension Ghostty {
         }
 
         deinit {
+            // A front up here ends its session before the pty hangs up (the surface is freed after us)
+            CometFront.shared.surfaceClosing(id)
+
             // Remove all of our notificationcenter subscriptions
             let center = NotificationCenter.default
             center.removeObserver(self)
@@ -452,6 +465,7 @@ extension Ghostty {
 
             // Notify libghostty
             ghostty_surface_set_focus(surface, focused)
+            cometConnection?.focus(focused)
 
             // Update our secure input state if we are a password input
             if passwordInput {
@@ -953,6 +967,7 @@ extension Ghostty {
         }
 
         override func mouseEntered(with event: NSEvent) {
+            if cometConnection != nil { return }
             mouseOverSurface = true
             super.mouseEntered(with: event)
 
@@ -974,6 +989,7 @@ extension Ghostty {
         }
 
         override func mouseExited(with event: NSEvent) {
+            if cometConnection != nil { return }
             mouseOverSurface = false
             mouseLocationInSurface = nil
             guard let surfaceModel else { return }
@@ -995,6 +1011,7 @@ extension Ghostty {
         }
 
         override func mouseMoved(with event: NSEvent) {
+            if cometConnection != nil { return }
             let pos = self.convert(event.locationInWindow, from: nil)
             mouseLocationInSurface = pos
 
@@ -1032,6 +1049,7 @@ extension Ghostty {
         }
 
         override func scrollWheel(with event: NSEvent) {
+            if cometConnection != nil { return }
             guard let surfaceModel else { return }
 
             var x = event.scrollingDeltaX
@@ -1075,6 +1093,8 @@ extension Ghostty {
         }
 
         override func keyDown(with event: NSEvent) {
+            if let c = cometConnection, cometKeyDown(event, c) { return }
+
             guard let surface = self.surface else {
                 self.interpretKeyEvents([event])
                 return
@@ -1197,7 +1217,94 @@ extension Ghostty {
         }
 
         override func keyUp(with event: NSEvent) {
+            if let c = cometConnection, c.keyUp(event) { return }
             _ = keyAction(GHOSTTY_ACTION_RELEASE, event: event)
+        }
+
+        // MARK: Comet: a Lightning front's view up over the surface
+
+        /// The front's view goes up: the overlay over the terminal in our SurfaceScrollView, the terminal
+        /// transparent under it so its ground doesn't double the front's.
+        func cometRaise(_ c: CometConnection, overlay: CometOverlay) {
+            cometConnection = c
+            cometOverlay = overlay
+            cometHost?.adoptCometOverlay(overlay)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.opacity = 0
+            CATransaction.commit()
+        }
+
+        /// The view comes down (the front gone, `down`, the pull-down chord): the keys go back to the pty.
+        func cometLower(_ overlay: CometOverlay) {
+            guard cometOverlay === overlay else { return }
+            overlay.removeFromSuperview()
+            cometOverlay = nil
+            cometConnection = nil
+            if markedText.length > 0 { markedText.mutableString.setString("") }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.opacity = 1
+            CATransaction.commit()
+        }
+
+        /// The SurfaceScrollView we're in now (SwiftUI makes a new one on a rebuild; it adopts the overlay).
+        private var cometHost: SurfaceScrollView? {
+            enclosingScrollView?.superview as? SurfaceScrollView
+        }
+
+        private func cometIsBinding(_ event: NSEvent) -> Bool {
+            guard let surfaceModel else { return false }
+            var ev = event.ghosttyKeyEvent(GHOSTTY_ACTION_PRESS)
+            return (event.characters ?? "").withCString { ptr in
+                ev.text = ptr
+                return surfaceModel.keyIsBinding(ev) != nil
+            }
+        }
+
+        /// Whether a menu item answers this chord (an enabled one, any depth).
+        private static func cometMenuHas(_ event: NSEvent, _ menu: NSMenu?) -> Bool {
+            guard let menu else { return false }
+            let mods = event.modifierFlags.intersection([.shift, .control, .option, .command])
+            let plain = (event.charactersIgnoringModifiers ?? "").lowercased()
+            for item in menu.items {
+                if let sub = item.submenu, cometMenuHas(event, sub) { return true }
+                guard item.isEnabled, !item.keyEquivalent.isEmpty else { continue }
+                var want = item.keyEquivalentModifierMask.intersection([.shift, .control, .option, .command])
+                var key = item.keyEquivalent
+                // an uppercase equivalent carries its shift
+                if key.lowercased() != key { want.insert(.shift); key = key.lowercased() }
+                if want == mods && key == plain { return true }
+            }
+            return false
+        }
+
+        /// The keys PageView takes itself and never interprets (Lightning's shell/PageView.swift `special`).
+        private static let cometSpecialKeys: Set<UInt16> = [36, 76, 48, 51, 53, 123, 124, 125, 126, 115, 119, 116, 121, 117]
+
+        /// A key down while a front's view is up. True: it went to the front (or pulled the view down). False:
+        /// it's comet's (a ghostty binding: the tabs, the splits), the stock road takes it.
+        private func cometKeyDown(_ event: NSEvent, _ c: CometConnection) -> Bool {
+            if CometFront.pullDown.matches(event) {
+                c.hangup()
+                return true
+            }
+            if c.claimed(event) {
+                c.keyDown(event) {}
+                return true
+            }
+            if cometIsBinding(event) { return false }
+            // PageView's rule: the IME runs for a plain key, or for any key while something is marked; never
+            // for cmd, ctrl, the left option (alt, as his kitty's macos_option_as_alt left) or the named keys
+            let m = event.modifierFlags
+            let leftAlt = m.rawValue & 0x20 != 0
+            let interpret = markedText.length > 0 ||
+                (!m.contains(.command) && !m.contains(.control) && !leftAlt &&
+                 !Self.cometSpecialKeys.contains(event.keyCode))
+            c.keyDown(event) {
+                if interpret { self.interpretKeyEvents([event]) }
+            }
+            return true
         }
 
         /// Records the timestamp of the last event to performKeyEquivalent that we need to save.
@@ -1242,6 +1349,24 @@ extension Ghostty {
             // local event handler).
             if !focused {
                 return false
+            }
+
+            // A front's view up: a claimed chord and every non-binding chord are the front's; a binding
+            // goes the stock road below
+            if let c = cometConnection {
+                if CometFront.pullDown.matches(event) || c.claimed(event) {
+                    _ = cometKeyDown(event, c)
+                    return true
+                }
+                if !cometIsBinding(event) {
+                    guard event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control) else {
+                        return false
+                    }
+                    // the app's own menu keys (hide, minimize, hide others) stay the app's
+                    if Self.cometMenuHas(event, NSApp.mainMenu) { return false }
+                    _ = cometKeyDown(event, c)
+                    return true
+                }
             }
 
             // Get information about if this is a binding.
@@ -1353,6 +1478,11 @@ extension Ghostty {
         }
 
         override func flagsChanged(with event: NSEvent) {
+            if let c = cometConnection {
+                c.flags(event)
+                return
+            }
+
             let mod: UInt32
             switch event.keyCode {
             case 0x39: mod = GHOSTTY_MODS_CAPS.rawValue
@@ -1830,6 +1960,12 @@ extension Ghostty.SurfaceView: NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        if let c = cometConnection {
+            let s = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+            self.markedText = NSMutableAttributedString(string: s)
+            c.input(["ev": "marked", "s": s, "sel": [selectedRange.location == NSNotFound ? 0 : selectedRange.location, selectedRange.length]])
+            return
+        }
         switch string {
         case let v as NSAttributedString:
             self.markedText = NSMutableAttributedString(attributedString: v)
@@ -1851,6 +1987,13 @@ extension Ghostty.SurfaceView: NSTextInputClient {
     }
 
     func unmarkText() {
+        if let c = cometConnection {
+            if self.markedText.length > 0 {
+                self.markedText.mutableString.setString("")
+                c.input(["ev": "unmark"])
+            }
+            return
+        }
         if self.markedText.length > 0 {
             self.markedText.mutableString.setString("")
             syncPreedit()
@@ -1900,6 +2043,7 @@ extension Ghostty.SurfaceView: NSTextInputClient {
     }
 
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        if let o = cometOverlay { return o.caretOnScreen() }
         guard let surface = self.surface else {
             return NSRect(x: frame.origin.x, y: frame.origin.y, width: 0, height: 0)
         }
@@ -1973,6 +2117,13 @@ extension Ghostty.SurfaceView: NSTextInputClient {
             return
         }
 
+        // A front's view up: the text is the front's (a commit ends its marked text on its side)
+        if let c = cometConnection {
+            self.markedText.mutableString.setString("")
+            if !chars.isEmpty { c.input(["ev": "text", "s": chars]) }
+            return
+        }
+
         // If insertText is called, our preedit must be over.
         unmarkText()
 
@@ -1991,6 +2142,9 @@ extension Ghostty.SurfaceView: NSTextInputClient {
     /// 1. Prevents an audible NSBeep for unimplemented actions.
     /// 2. Allows us to properly encode super+key input events that we don't handle
     override func doCommand(by selector: Selector) {
+        // the front had the key already; nothing of the terminal's runs under its view
+        if cometConnection != nil { return }
+
         // If we are being processed by performKeyEquivalent with a command binding,
         // we send it back through the event system so it can be encoded.
         if let lastPerformKeyEvent,

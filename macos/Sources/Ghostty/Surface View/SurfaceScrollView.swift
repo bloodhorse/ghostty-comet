@@ -61,6 +61,10 @@ class SurfaceScrollView: NSView {
         // Our scroll view is our only view
         addSubview(scrollView)
 
+        // ...but for a Lightning front's view over the surface, when one is up (CometOverlay.swift). SwiftUI
+        // makes a new one of us on a rebuild, so the overlay follows its surface here.
+        if let overlay = surfaceView.cometOverlay { adoptCometOverlay(overlay) }
+
         // Apply initial scrollbar settings
         synchronizeAppearance()
 
@@ -169,6 +173,7 @@ class SurfaceScrollView: NSView {
 
         // Fill entire bounds with scroll view
         scrollView.frame = bounds
+        if let overlay = surfaceView.cometOverlay, overlay.superview === self { overlay.frame = bounds }
         surfaceView.frame.size = scrollView.bounds.size
 
         // We only set the width of the documentView here, as the height depends
@@ -179,6 +184,13 @@ class SurfaceScrollView: NSView {
         synchronizeScrollView()
         synchronizeSurfaceView()
         synchronizeCoreSurface()
+    }
+
+    /// A front's view on top of the terminal, the size of our bounds, clipping to them.
+    func adoptCometOverlay(_ overlay: CometOverlay) {
+        if overlay.superview !== self { addSubview(overlay, positioned: .above, relativeTo: scrollView) }
+        overlay.frame = bounds
+        overlay.updateShown()
     }
 
     // MARK: Scrolling

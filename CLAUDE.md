@@ -66,6 +66,58 @@ the real wheel, routed by ghostty like a real wheel (reports into an app with th
 - A shell exiting in a background tab: the base controller ignores it (the surface isn't in
   `surfaceTree`), so `inlineSurfaceDidClose` listens to `ghosttyCloseSurface` itself.
 
+## Lightning's second front (phase 1, comet's half)
+
+The contract is `~/tower/forge/lightning/docs/comet.md` (the roof keeps it). A windowless Lightning front runs in
+a tab's foreground, draws into a Core Animation remote context, and talks to comet over a unix socket. Comet
+lays a view over that surface that shows the layer and passes it the keys, text, pointer and scroll.
+
+- `macos/Sources/Features/Comet/CometFront.swift`: the listener (`$TMPDIR/comet-<pid>.sock`, one per comet
+  process, unlinked at quit), one `CometConnection` per front (one connection = one view, its EOF = `down`),
+  the words both ways, `CometChord` (the claims grammar: mods in any order, a key by its US-ANSI place or by
+  the layout's bare character, so a claim holds under the russian layout too).
+- `CometOverlay.swift`: the view, inside the surface's `SurfaceScrollView`, on top, clipped. A `CALayerHost` on
+  the context, pinned to the glass, with a port of Lightning's `PageScroll` over it (a blank document as tall as
+  `doc`; the wheel's physics stay here, only the offset crosses). Mouse, cursor, `shown` (window, occlusion,
+  miniaturise, hidden ancestors), `size` (deduped, only after `announce`, which sends size, focus, shown in that
+  order).
+- `SurfaceView_AppKit.swift`: the two env lines (`COMET_SURFACE` = the view's uuid, `COMET_SOCKET`) before
+  `ghostty_surface_new`. With a view up: `keyDown`, `performKeyEquivalent`, `keyUp`, `flagsChanged`, the
+  text-input methods, `firstRect` (from the front's `caret`) and `focusDidChange` forward instead of going to
+  the pty. Key order: the pull-down chord, then a claimed chord, then a ghostty binding (stays comet's: tabs,
+  splits, cmd+c/v, cmd+k), then an enabled main-menu key equivalent (stays the app's: cmd+h, cmd+m), then
+  everything else goes to the front. The IME runs only by PageView's rule (marked text, or no cmd/ctrl/left
+  option and not a named key); every text/marked/unmark it makes carries the `seq` of its key. A key-up goes
+  to the front only if its down did. The terminal layer's opacity is 0 while covered.
+- **The pull-down chord is shift+cmd+escape**, hardcoded (`CometFront.pullDown`): comet drops the view and
+  closes the socket on its own, for a front that hangs.
+- **`close` rides on `SurfaceView.deinit`**: the surface (and the pty's SIGHUP) is freed after the view, so
+  close goes out first. Anything that keeps a closed SurfaceView alive means no close *and* no hangup; the
+  front then keeps its session held, the safe side. After `quit` (willTerminate) nothing else goes out.
+- Test without touching his comet: `comet/test-copy.sh` makes `comet/toolchain/Ghostty-Comet-Test.app`
+  (`com.mitchellh.ghostty.comettest`, its own config that includes comet's). `comet/fake-front/build.sh`
+  builds the stand-in front (`comet/toolchain/fake-front`). It logs every line to `/tmp/comet-fake-front/<pid>.log`
+  and takes commands from the fifo next to it (header of `comet/fake-front/main.swift`). For a swift-only
+  change, `xcodebuild -target Ghostty -configuration ReleaseLocal -arch arm64` in `macos/` rebuilds in about
+  40 s, against the xcframework the last `comet/build.sh` left behind.
+
+### gotchas
+
+- The test copy is a stranger to hyprshit: it opens on esc on mon 1 (his screen). `shit focus <wid>` then
+  `shit move [` gets it to `[`, and `shit ws comet` puts his screen back.
+- Ghostty's AppleScript drives the test copy without stealing focus: `input text`/`send key "enter"` start
+  a program in a terminal, and `perform action "new_tab"`, `"goto_tab:1"`, `"new_split:right"`,
+  `"close_surface"` drive tabs and splits. `send key` goes straight to `ghostty_surface_key`, so it never tests
+  the AppKit key path: real keys need the app frontmost (System Events `keystroke … using {…}`; its
+  modifiers do arrive as flagsChanged).
+- System Events' `set visible of process … to false/true` hides and shows the test copy (`shown`) without focus.
+- A first click on an unfocused split only moves focus (ghostty's `localEventLeftMouseDown` consumes it), and
+  that holds over a front's view too. The front sees mouse only from the second click on.
+- A split rebuilds the `SurfaceScrollView` (SwiftUI makes a new one), so the overlay follows the surface:
+  the new one adopts `surfaceView.cometOverlay` in its init. The front sees a `shown` false/true blip.
+- The mounted inline tab's entry in `inlineTabs` is kept empty (`inlineMount`). A stale copy there held every
+  surface closed in that tab alive, pty included, until the next tab switch.
+
 ## gotchas: building on xcode 27 (macOS 27 SDK, zig 0.15.2)
 
 - **The macOS 27 SDK's `libSystem.tbd` lists only `arm64e` targets.** zig links plain arm64 and
