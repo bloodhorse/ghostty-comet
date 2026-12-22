@@ -1228,6 +1228,8 @@ extension Ghostty {
         func cometRaise(_ c: CometConnection, overlay: CometOverlay) {
             cometConnection = c
             cometOverlay = overlay
+            // a link hovered just before stays up as ghostty's url tooltip over the front otherwise
+            hoverUrl = nil
             cometHost?.adoptCometOverlay(overlay)
             CATransaction.begin()
             CATransaction.setDisableActions(true)

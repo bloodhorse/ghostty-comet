@@ -108,7 +108,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                     if let controller = viewModel as? TerminalController,
                        controller.inlineTabs.count > 1 {
                         InlineTabStrip(
-                            surfaces: controller.inlineTabSurfaces,
+                            surfaces: controller.inlineTabSurfaces.map(InlineTabTitle.init),
                             active: controller.inlineActive,
                             style: InlineTabStyle(ghostty.config),
                             select: { controller.inlineSelect($0) })

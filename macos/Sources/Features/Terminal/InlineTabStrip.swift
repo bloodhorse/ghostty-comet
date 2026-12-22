@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 // cool-fork: kitty-style tabs inside the window, for when there's no titlebar to hold
 // native ones. one window, an array of surface trees, a strip at the bottom. the look is
@@ -6,8 +7,8 @@ import SwiftUI
 // x-height, the active title in the cursor colour with a thin comet line under it that
 // springs from tab to tab.
 
-/// One inline tab. The active tab's tree lives in `surfaceTree`; the copy here is stale
-/// until the tab is switched away from.
+/// One inline tab. The active tab's tree lives in `surfaceTree`; its entry here is empty
+/// while it's mounted and filled in again when the tab is switched away from.
 struct InlineTab: Identifiable {
     let id = UUID()
     var tree: SplitTree<Ghostty.SurfaceView>
@@ -41,9 +42,23 @@ struct InlineTabStyle {
     var height: CGFloat { fontSize * 2.5 }
 }
 
+/// A tab's title, following its surface without holding it: SwiftUI keeps a view's last data around until its
+/// next update, and a surface held there (the tab's first split, closed) kept its pty alive with it.
+final class InlineTabTitle: ObservableObject, Identifiable {
+    let id: UUID
+    @Published private(set) var title: String
+    private var sub: AnyCancellable?
+
+    init(_ surface: Ghostty.SurfaceView) {
+        id = surface.id
+        title = surface.title
+        sub = surface.$title.sink { [weak self] t in self?.title = t }
+    }
+}
+
 struct InlineTabStrip: View {
     /// One title source per tab: the surface the tab is named after.
-    let surfaces: [Ghostty.SurfaceView]
+    let surfaces: [InlineTabTitle]
     let active: Int
     let style: InlineTabStyle
     let select: (Int) -> Void
@@ -80,7 +95,7 @@ struct InlineTabStrip: View {
 }
 
 private struct InlineTabLabel: View {
-    @ObservedObject var surface: Ghostty.SurfaceView
+    @ObservedObject var surface: InlineTabTitle
     let index: Int
     let isActive: Bool
     let style: InlineTabStyle

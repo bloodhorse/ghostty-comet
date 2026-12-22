@@ -115,8 +115,16 @@ lays a view over that surface that shows the layer and passes it the keys, text,
   that holds over a front's view too. The front sees mouse only from the second click on.
 - A split rebuilds the `SurfaceScrollView` (SwiftUI makes a new one), so the overlay follows the surface:
   the new one adopts `surfaceView.cometOverlay` in its init. The front sees a `shown` false/true blip.
-- The mounted inline tab's entry in `inlineTabs` is kept empty (`inlineMount`). A stale copy there held every
-  surface closed in that tab alive, pty included, until the next tab switch.
+- **A closed surface has to be freed, or its pty never hangs up.** Two holders are cut: the mounted inline
+  tab's entry in `inlineTabs` is kept empty (`inlineMount`; a stale copy held every surface closed in that
+  tab), and the strip gets `InlineTabTitle`s (a weak title source), not SurfaceViews (SwiftUI keeps a view's
+  last data until its next update). **Still open:** with two or more tabs, a surface closed in a tab that was
+  switched away from and back stays alive, shell and all, until the next tab switch. A plain `sleep` shows
+  it too, so it isn't the front's view. One tab, or no round trip, frees it within ghostty's undo-timeout
+  (5 s, ghostty keeps a closed surface alive that long for cmd+z). To check, run a `sleep N` in a split,
+  close it, and `pgrep -fl "sleep N"`.
+- With the view up, ghostty's url tooltip from a link hovered just before stays on top: `cometRaise` clears
+  `hoverUrl`.
 
 ## gotchas: building on xcode 27 (macOS 27 SDK, zig 0.15.2)
 
