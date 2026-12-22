@@ -84,16 +84,24 @@ lays a view over that surface that shows the layer and passes it the keys, text,
 - `SurfaceView_AppKit.swift`: the two env lines (`COMET_SURFACE` = the view's uuid, `COMET_SOCKET`) before
   `ghostty_surface_new`. With a view up: `keyDown`, `performKeyEquivalent`, `keyUp`, `flagsChanged`, the
   text-input methods, `firstRect` (from the front's `caret`) and `focusDidChange` forward instead of going to
-  the pty. Key order: the pull-down chord, then a claimed chord, then a ghostty binding (stays comet's: tabs,
-  splits, cmd+c/v, cmd+k), then an enabled main-menu key equivalent (stays the app's: cmd+h, cmd+m), then
-  everything else goes to the front. The IME runs only by PageView's rule (marked text, or no cmd/ctrl/left
+  the pty. Key order: the pull-down chord, then a claimed chord, then a ghostty binding that *performs*
+  (stays comet's: tabs, splits, cmd+c/v, cmd+k), then an enabled main-menu key equivalent (stays the app's:
+  cmd+h, cmd+m), then everything else goes to the front. **Performable bindings** only act when they can
+  (escape is `end_search`, shift+arrows `adjust_selection`, ctrl+pgup `previous_tab`); in a bare terminal
+  the key falls through to the pty. With a view up the core holds those keys instead
+  (`Surface.comet_keys_held`, set through `ghostty_surface_set_comet_keys_held`; a zig change, so it takes
+  `comet/build.sh`). `ghostty_surface_key` then returns false for them and swift forwards them to the front.
+  Nothing from the keyboard reaches the pty while a view is up. The IME runs only by PageView's rule (marked text, or no cmd/ctrl/left
   option and not a named key); every text/marked/unmark it makes carries the `seq` of its key. A key-up goes
   to the front only if its down did. The terminal layer's opacity is 0 while covered.
 - **The pull-down chord is shift+cmd+escape**, hardcoded (`CometFront.pullDown`): comet drops the view and
   closes the socket on its own, for a front that hangs.
-- **`close` rides on `SurfaceView.deinit`**: the surface (and the pty's SIGHUP) is freed after the view, so
-  close goes out first. Anything that keeps a closed SurfaceView alive means no close *and* no hangup; the
-  front then keeps its session held, the safe side. After `quit` (willTerminate) nothing else goes out.
+- **`close` comes from a gone check, with deinit as the fallback**, sent once either way. When the overlay
+  leaves its window, `CometConnection.scheduleGoneCheck` waits ghostty's undo-timeout + 1 s (a closed
+  surface stays restorable with cmd+z for that long). If no terminal window then holds the surface (mounted,
+  in an inline tab, or in a window that's only hidden), it sends `close`. Deinit alone wasn't enough: a closed
+  SurfaceView can stay alive indefinitely (see the open holder below), and then neither close nor SIGHUP
+  came, which left an invisible front owning its session. After `quit` (willTerminate) nothing else goes out.
 - Test without touching his comet: `comet/test-copy.sh` makes `comet/toolchain/Ghostty-Comet-Test.app`
   (`com.mitchellh.ghostty.comettest`, its own config that includes comet's). `comet/fake-front/build.sh`
   builds the stand-in front (`comet/toolchain/fake-front`). It logs every line to `/tmp/comet-fake-front/<pid>.log`

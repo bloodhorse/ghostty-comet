@@ -1230,6 +1230,7 @@ extension Ghostty {
             cometOverlay = overlay
             // a link hovered just before stays up as ghostty's url tooltip over the front otherwise
             hoverUrl = nil
+            if let surface { ghostty_surface_set_comet_keys_held(surface, true) }
             cometHost?.adoptCometOverlay(overlay)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -1243,6 +1244,7 @@ extension Ghostty {
             overlay.removeFromSuperview()
             cometOverlay = nil
             cometConnection = nil
+            if let surface { ghostty_surface_set_comet_keys_held(surface, false) }
             if markedText.length > 0 { markedText.mutableString.setString("") }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -1295,7 +1297,14 @@ extension Ghostty {
                 c.keyDown(event) {}
                 return true
             }
-            if cometIsBinding(event) { return false }
+            // a binding is comet's when it performs (tabs, splits); one that doesn't (a performable one: escape's
+            // end_search with no search open, shift+arrows with no selection) falls through to the front, as it
+            // would fall through to the pty in a bare terminal. With the keys held, ghostty_surface_key says false
+            // for exactly those.
+            if cometIsBinding(event) {
+                let action = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
+                if keyAction(action, event: event, text: event.ghosttyCharacters) { return true }
+            }
             // PageView's rule: the IME runs for a plain key, or for any key while something is marked; never
             // for cmd, ctrl, the left option (alt, as his kitty's macos_option_as_alt left) or the named keys
             let m = event.modifierFlags

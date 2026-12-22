@@ -88,10 +88,26 @@ final class CometFront {
 
     /// A surface on its way out (its view deinit, before the pty's hangup): `close` to its front.
     func surfaceClosing(_ id: UUID) {
-        guard !quitting else { return }
-        for c in connections.values where c.surfaceID == id {
-            c.send(["ev": "close"])
+        for c in connections.values where c.surfaceID == id { c.sendClose() }
+    }
+
+    /// Whether any terminal window still holds this surface: mounted, in an inline tab, or in a window that's
+    /// only hidden (the app hidden, minimised, the quick terminal put away). A closed window is gone.
+    static func isLive(_ view: Ghostty.SurfaceView) -> Bool {
+        for w in NSApp.windows {
+            guard let c = w.windowController as? BaseTerminalController else { continue }
+            let held = c.surfaceTree.contains(view) ||
+                ((c as? TerminalController)?.inlineTabs.contains { $0.tree.contains(view) } ?? false)
+            guard held else { continue }
+            if w.isVisible || w.isMiniaturized || NSApp.isHidden || c is QuickTerminalController { return true }
         }
+        return false
+    }
+
+    /// ghostty's undo-timeout: how long a closed surface stays restorable with cmd+z.
+    static var undoTimeout: TimeInterval {
+        guard let d = (NSApp.delegate as? AppDelegate)?.ghostty.config.undoTimeout else { return 5 }
+        return Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
     }
 
     /// Comet quitting: every front lets go of its session. Written before the process ends and the
@@ -118,6 +134,8 @@ final class CometConnection {
     private var overlay: CometOverlay?
     private(set) var claims: [CometChord] = []
     private var closed = false
+    private var closeSent = false
+    private var goneCheck: DispatchWorkItem?
 
     init(fd: Int32, front: CometFront) {
         self.fd = fd
@@ -258,6 +276,26 @@ final class CometConnection {
             _ = poll(&p, 1, 20)
             drain()
         }
+    }
+
+    /// `close`, once: from the gone check, or the surface's deinit as the fallback.
+    func sendClose() {
+        guard !closeSent, front?.quitting != true else { return }
+        closeSent = true
+        send(["ev": "close"])
+    }
+
+    /// The view left its window (a tab switched away, a split closed, the window closed). Once ghostty's undo
+    /// window is over, a surface no terminal window holds is gone for good: `close`, whether or not anything
+    /// still keeps the SurfaceView (and so its pty) alive.
+    func scheduleGoneCheck() {
+        goneCheck?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, !self.closed, let s = self.surface else { return }
+            if !CometFront.isLive(s) { self.sendClose() }
+        }
+        goneCheck = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + CometFront.undoTimeout + 1, execute: item)
     }
 
     func claimed(_ e: NSEvent) -> Bool {

@@ -1728,6 +1728,12 @@ pub const CAPI = struct {
     }
 
     /// Update the focused state of a surface.
+    /// comet: while a Lightning front's view is up, keys no binding performs go nowhere (see
+    /// Surface.comet_keys_held); ghostty_surface_key returns false for them so the apprt forwards them.
+    export fn ghostty_surface_set_comet_keys_held(surface: *Surface, held: bool) void {
+        surface.core_surface.comet_keys_held = held;
+    }
+
     export fn ghostty_surface_set_focus(surface: *Surface, focused: bool) void {
         surface.focusCallback(focused);
     }

@@ -155,6 +155,10 @@ selection_scroll_active: bool = false,
 /// always enabled in this state.
 readonly: bool = false,
 
+/// comet: a Lightning front's view is up over this surface. A key no binding performed is the front's
+/// (the apprt forwards it), so it goes nowhere here: keyCallback returns .ignored instead of encoding it.
+comet_keys_held: bool = false,
+
 /// Used to send notifications that long running commands have finished.
 /// Requires that shell integration be active. Should represent a nanosecond
 /// precision timestamp. It does not necessarily need to correspond to the
@@ -2650,6 +2654,7 @@ pub fn keyCallback(
         event,
         if (insp_ev) |*ev| ev else null,
     )) |v| return v;
+    if (self.comet_keys_held) return .ignored;
     // If we allow KAM and KAM is enabled then we do nothing.
     if (self.config.vt_kam_allowed) {
         self.renderer_state.mutex.lock();

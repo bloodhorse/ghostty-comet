@@ -237,6 +237,7 @@ final class CometOverlay: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { connection.scheduleGoneCheck() }
         updateShown()
         sendSize()
     }
