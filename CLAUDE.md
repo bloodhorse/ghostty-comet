@@ -66,10 +66,10 @@ the real wheel, routed by ghostty like a real wheel (reports into an app with th
 - A shell exiting in a background tab: the base controller ignores it (the surface isn't in
   `surfaceTree`), so `inlineSurfaceDidClose` listens to `ghosttyCloseSurface` itself.
 
-## Lightning's second front (phase 1, comet's half)
+## The door: a windowless front over a tab (comet's half)
 
-The contract is `~/tower/forge/lightning/docs/comet.md` (the roof keeps it). A windowless Lightning front runs in
-a tab's foreground, draws into a Core Animation remote context, and talks to comet over a unix socket. Comet
+**Idle: nothing of Lightning's has used it since its tag `comet-front`.** The words both ends speak are written down in
+`~/tower/forge/watching-movies-together/comet-film/film.md`. A windowless front runs in a tab's foreground, draws into a Core Animation remote context, and talks to comet over a unix socket. Comet
 lays a view over that surface that shows the layer and passes it the keys, text, pointer and scroll.
 
 - `macos/Sources/Features/Comet/CometFront.swift`: the listener (`$TMPDIR/comet-<pid>.sock`, one per comet
@@ -77,7 +77,7 @@ lays a view over that surface that shows the layer and passes it the keys, text,
   the words both ways, `CometChord` (the claims grammar: mods in any order, a key by its US-ANSI place or by
   the layout's bare character, so a claim holds under the russian layout too).
 - `CometOverlay.swift`: the view, inside the surface's `SurfaceScrollView`, on top, clipped. A `CALayerHost` on
-  the context, pinned to the glass, with a port of Lightning's `PageScroll` over it (a blank document as tall as
+  the context, pinned to the glass, with a scroll view over it (a blank document as tall as
   `doc`; the wheel's physics stay here, only the offset crosses). Mouse, cursor, `shown` (window, occlusion,
   miniaturise, hidden ancestors), `size` (deduped, only after `announce`, which sends size, focus, shown in that
   order).
@@ -91,7 +91,7 @@ lays a view over that surface that shows the layer and passes it the keys, text,
   the key falls through to the pty. With a view up the core holds those keys instead
   (`Surface.comet_keys_held`, set through `ghostty_surface_set_comet_keys_held`; a zig change, so it takes
   `comet/build.sh`). `ghostty_surface_key` then returns false for them and swift forwards them to the front.
-  Nothing from the keyboard reaches the pty while a view is up. The IME runs only by PageView's rule (marked text, or no cmd/ctrl/left
+  Nothing from the keyboard reaches the pty while a view is up. The IME runs only by one rule (marked text, or no cmd/ctrl/left
   option and not a named key); every text/marked/unmark it makes carries the `seq` of its key. A key-up goes
   to the front only if its down did. The terminal layer's opacity is 0 while covered.
 - **The pull-down chord is shift+cmd+escape**, hardcoded (`CometFront.pullDown`): comet drops the view and
